@@ -1,7 +1,7 @@
 # Airhead!
 
 A bounce-and-steer game for the Shanling Q2 running [Q2 Pod](https://github.com/DiamondBond/q2-pod).
-Bounce up an endless shaft from platform to platform. Miss one and the fuzzy monster at the bottom eats you.
+Bounce up an endless shaft from platform to platform. But beware! Miss one platform and you might recover, but fall too far and Szath-Zog'r is waiting for its crunchy snack, you!
 
 ![Airhead!](docs/banner.png)
 
