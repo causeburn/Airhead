@@ -3,8 +3,9 @@
 A bounce-and-steer game for the Shanling Q2 running [Q2 Pod](https://github.com/DiamondBond/q2-pod).
 Bounce up an endless shaft from platform to platform. Miss one and the fuzzy monster at the bottom eats you.
 
-![Title screen](docs/title.png)
-![Playing](docs/playing.png)
+![Airhead!](docs/banner.png)
+
+![Choosing a hero](docs/screens.png)
 
 ## Install
 
