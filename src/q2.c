@@ -81,6 +81,8 @@ static void join(char *out, const char *a, const char *b) {
     while (*b && n < 298) out[n++] = *b++;
     out[n] = 0;
 }
+#include "sound.c"
+
 static void find_dir(int argc, char **argv) {
     for (char **e = argv + argc + 1; *e; ++e) {
         const char *v = *e, *k = "Q2_APP_DIR=";
@@ -148,6 +150,8 @@ int main(int argc, char **argv) {
     game_save_t loaded = { 0, 0, 0, 0, 0 };
     load(&loaded);
     game_init(&loaded, (unsigned)now_us());
+    sound_init(argc, argv, dir);
+    long long last_input = now_us();
 
     /* Pacing. The Q2's driver makes the page flip (FBIOPAN_DISPLAY) wait for the screen's next
      * refresh, 60 a second; FBIO_WAITFORVSYNC returns at once (q2-pod docs/boot.md). So the loop is
@@ -167,7 +171,7 @@ int main(int argc, char **argv) {
         sc(SYS_poll, (long)&p, sock >= 0, wait, 0, 0, 0);
         char msg[64];
         for (long n; sock >= 0 && (n = sc(SYS_recv, sock, (long)msg, sizeof msg - 1, MSG_DONTWAIT, 0, 0)) > 0;)
-            msg[n] = 0, game_input(msg);
+            msg[n] = 0, game_input(msg), last_input = now_us();
         long long t = now_us();
         int steps;
         if (synced) {
@@ -183,6 +187,9 @@ int main(int argc, char **argv) {
             if (t >= next) next = t + period;
         }
         while (steps--) leave |= game_step();
+        sound_pump(game_sounds(), game_music(), game_muted());
+        /* with the sound the firmware's idle close is ours: 5 minutes untouched ends the game */
+        if (pcm_wanted && t - last_input > 300000000LL) leave = 1;
         const unsigned *c = game_render();
         unsigned *page = mem + back * line;
         for (int vx = 0; vx < W; ++vx) copy_words(page + vx * line, c + vx * H, H);
@@ -219,6 +226,7 @@ int main(int argc, char **argv) {
     int dirty;
     const game_save_t *s = game_save(&dirty);
     if (dirty) store(s);
+    sound_close();
     if (var[5] != y0) var[5] = y0, ioctl_pan(var);
     sc(SYS_unlink, (long)INPUT_SOCK, 0, 0, 0, 0, 0);
     return 0;

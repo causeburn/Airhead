@@ -13,6 +13,12 @@
 #define KEY_NEXT 223
 #define SAVE_MAGIC 0x41495231u /* "AIR1" */
 typedef struct { unsigned magic, best, seen, sel, check; } game_save_t;
+#define SEL_HERO 0xffu    /* sel: the picked hero in the low byte */
+#define SEL_MUTED 0x100u  /* and this bit: sound muted (the title's speaker button) */
+int game_muted(void);
+enum { SND_BOUNCE = 1, SND_OHNO = 2, SND_CRUNCH = 4, SND_CHIME = 8 };
+unsigned game_sounds(void);                  /* the sounds asked for since the last call (SND_*) */
+int game_music(void);                        /* 1: the run's music plays, 2: held (paused), 0: off */
 void game_init(const game_save_t *loaded, unsigned seed);
 void game_input(const char *message);        /* one datagram: "k d 218", "w -12", "t m 100 80" */
 int game_step(void);                         /* one 1/60 s frame; non-zero: the player asked to leave */

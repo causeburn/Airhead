@@ -1,4 +1,5 @@
 name=Airhead!
 game=1
 gameview=1
+audio=1
 relocatable=1

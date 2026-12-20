@@ -18,11 +18,13 @@ Bounce up an endless shaft from platform to platform. But beware! Miss one platf
 | Control | Title screen | In the game |
 | --- | --- | --- |
 | Return (top) | Quit to the Q2 | Move up (hold) |
-| Play/Pause | Play | Move down (hold) |
+| Play/Pause | Mute / unmute the sound (the speaker button) | Move down (hold) |
 | Previous / Next | Pick a hero | Move left / right (hold) |
 | Drag a finger | | Steer any way |
-| Centre | Play | Pause (then Return to give up) |
+| Centre (or tap) | Play | Pause (then Return to give up) |
 | Hold Return + Centre | Quit (Q2 Pod's own game exit) | Quit |
+
+Sound plays through the headphone jack or a USB DAC (not Bluetooth yet): music during a run, a bounce on every landing, a chime on level-up, and an "oh no!" and a crunch when the monster gets you.
 
 ## How it plays
 
@@ -44,7 +46,7 @@ Your music keeps playing. Your best floor and heroes are saved in `.airhead/user
 
 ## Building
 
-`./build.sh` makes `dist/airhead.zip`. It needs Python 3 with Pillow, clang, ld.lld and zip.
+`./build.sh` makes `dist/airhead.zip`. It needs Python 3 with Pillow, ffmpeg (for the sounds), clang, ld.lld and zip.
 The game has no libraries: it talks to the Q2 with raw system calls (`src/q2.c`).
 `tests/run.sh` (after `./build.sh`) builds `src/host.c`, a PC preview that plays a run with a bot and
 writes screenshots to `build/shots/`, and runs the regression tests in `tests/`.

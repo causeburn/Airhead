@@ -3,3 +3,4 @@ dist/
 src/assets.h
 __pycache__/
 *.ppm
+src/speaker.h

@@ -10,6 +10,7 @@
  * the lightning bar and the Q2's controls. */
 #include "game.h"
 #include "assets.h"
+#include "speaker.h"
 
 #define F 2                 /* canvas pixels per Arduboy pixel */
 #define CX 94               /* the shaft's centre: the monster's mouth */
@@ -285,6 +286,8 @@ static void add_floor(int type, int pos, int x, int y, int z) {
     f->size = f->size_back = imax(size, 16);
 }
 
+static unsigned sound_ev; /* sounds asked for since the device last looked (SND_*) */
+
 static void init_level(int start) {
     if (start) {
         state = S_START;
@@ -313,8 +316,10 @@ static void spring(floor_t *f) {
     if (f->type == FL_GOAL) {
         player_jump = 96;
         state = S_CLEAR;
+        sound_ev |= SND_CHIME;
     } else {
         player_jump = 64;
+        sound_ev |= SND_BOUNCE;
         land_t = 14, land_idx = (int)(f - fl), land_px = player_x, land_py = player_y;
         { int edge = imax(iabs(f->x - player_x), iabs(f->y - player_y)) * 100 / imax(1, f->size * 128);
           if (edge > 62 && lick_t == 0) lick_t = 40; } /* a close call: the monster licks its lips */
@@ -405,7 +410,7 @@ static void move_player(void) {
 static void start_run(void) {
     hero = sel;
     if ((int)sv.seen < unlocked_for((int)sv.best)) sv.seen = (unsigned)unlocked_for((int)sv.best), save_dirty = 1;
-    if (sv.sel != (unsigned)sel) sv.sel = (unsigned)sel, save_dirty = 1;
+    if ((sv.sel & SEL_HERO) != (unsigned)sel) sv.sel = (sv.sel & SEL_MUTED) | (unsigned)sel, save_dirty = 1;
     player_x = player_y = 0;
     player_jump = 0;
     blur = 0;
@@ -418,6 +423,7 @@ static void start_run(void) {
 static void game_over(void) {
     state = S_EATEN;
     counter = 0;
+    sound_ev |= SND_OHNO;
     int before = unlocked_for((int)sv.best);
     new_best = score > (int)sv.best;
     if (new_best) sv.best = (unsigned)score, save_dirty = 1;
@@ -428,7 +434,7 @@ static void to_title(void) {
     state = S_TITLE;
     int un = unlocked_for((int)sv.best);
     /* a newly unlocked hero greets the player on the start screen */
-    sel = (int)sv.seen < un ? un - 1 : clampi((int)sv.sel, 0, un - 1);
+    sel = (int)sv.seen < un ? un - 1 : clampi((int)(sv.sel & SEL_HERO), 0, un - 1);
     ignore_cnt = 20;
 }
 
@@ -471,9 +477,10 @@ static void key(int down, int code) {
     int un = unlocked_for((int)sv.best);
     switch (state) {
     case S_TITLE:
-        if (code == KEY_CENTRE || code == KEY_PLAY) {
+        if (code == KEY_CENTRE) {
             if (sel < un) start_run();
-        } else if (code == KEY_RETURN) quit_asked = 1;
+        } else if (code == KEY_PLAY) sv.sel ^= SEL_MUTED, save_dirty = 1; /* the speaker button */
+        else if (code == KEY_RETURN) quit_asked = 1;
         else if (code == KEY_PREV) sel = (sel + HEROES - 1) % HEROES, title_slide = -52;
         else if (code == KEY_NEXT) sel = (sel + 1) % HEROES, title_slide = 52;
         break;
@@ -482,7 +489,7 @@ static void key(int down, int code) {
         break;
     case S_PAUSE:
         if (code == KEY_CENTRE) state = paused_from, ignore_cnt = 10;
-        else if (code == KEY_RETURN) game_over(), counter = 999; /* give up: straight to the results */
+        else if (code == KEY_RETURN) game_over(), counter = 999, sound_ev &= ~SND_OHNO; /* give up: straight to the results */
         break;
     case S_OVER:
         if (code == KEY_CENTRE) to_title();
@@ -560,6 +567,7 @@ int game_step(void) {
     }
     /* fallen past every platform: before the first landing too, and after a level's goal */
     if ((state == S_GAME || state == S_START || state == S_CLEAR) && fl[first].type != FL_NONE && fl[first].z < 0) game_over();
+    if (state == S_EATEN && counter == 60) sound_ev |= SND_CRUNCH; /* the jaws snap shut */
     if (state == S_EATEN && ++counter >= 105) state = S_OVER, counter = 0;
     return quit_asked;
 }
@@ -875,12 +883,19 @@ static void draw_over(void) {
     if (counter > 40 && counter / 30 % 2 == 0) text("PRESS CENTRE", CX, CH - 22, 1, 0xffffff, 0x500000, 1);
 }
 
+/* the speaker button by the title: green with waves, or red with an X when muted */
+static void draw_speaker(void) {
+    const unsigned *img = sv.sel & SEL_MUTED ? spk_off_px : spk_on_px;
+    blit_a(img, SPK_D, SPK_D, 2 * 172 - SPK_D / 2, 2 * 37 - SPK_D / 2, 255);
+}
+
 static void draw_title(void) {
     if (title_slide) title_slide -= title_slide / 3 + (title_slide > 0) - (title_slide < 0);
     char b[40], *p;
     background(intro_px[(frames / 12) % INTRO_FRAMES], 0);
     blit(title_px, TITLE_W, TITLE_H, CX - TITLE_W / 2, 2, 1, 0);
     text("CHOOSE YOUR HERO", CX, 36, 1, 0x96c8ff, 0, 1);
+    draw_speaker();
     int un = unlocked_for((int)sv.best), base = 104;
     static const int off[5] = { -86, -52, 0, 52, 86 };
     for (int j = 0; j < 5; ++j) {
@@ -962,6 +977,9 @@ const unsigned *game_render(void) {
 void game_set_rate(int fps, int work_us) { rate_fps = fps, rate_work = work_us; }
 
 /* ---- for the PC preview and tests ---- */
+unsigned game_sounds(void) { unsigned e = sound_ev; sound_ev = 0; return e; }
+int game_music(void) { return state == S_START || state == S_GAME || state == S_CLEAR ? 1 : state == S_PAUSE ? 2 : 0; }
+int game_muted(void) { return (sv.sel & SEL_MUTED) != 0; }
 int game_state_id(void) { return state; }
 int mock_fx(int what) { if (what == 1) lick_t = 40; return what == 0 ? land_t : what == 2 ? pop_t : lick_t; }
 int game_hazard_z(void) { return hazard.type ? hazard.z : -1; }

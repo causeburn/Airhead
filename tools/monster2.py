@@ -177,18 +177,26 @@ def monster(img,cx,cy,mouth=1.0,clawphase=0.0,scale=1.0,seed=4,look=0.0,blink=0.
             x=ex+rnd.uniform(-er,er); y=ey-er+rnd.uniform(-2,3)*S
             d.line([x,y,x+rnd.uniform(-2,2),y-rnd.uniform(1,4)*S],fill=rnd.choice([G_LIGHT,G_HI,G_MID]))
 
-def polish(layer,rim=(110,230,215)):
-    """a dark outline round the whole creature and a cool rim light along its top edges"""
+def polish(layer,rim=(120,205,150)):
+    """a dark outline round the whole creature and a soft rim light along its top edge.
+    Stray fur pixels (almost no solid neighbours) are dropped first, so the outline and the
+    rim run clean instead of leaving pale specks round the fur."""
     a=layer.getchannel('A').point(lambda v:255 if v>100 else 0)
     p=layer.load(); m=a.load(); W,H=layer.size
+    def solid(x,y): return 0<=x<W and 0<=y<H and m[x,y]
+    for _ in range(2):
+        drop=[(x,y) for y in range(H) for x in range(W) if m[x,y] and
+              sum(solid(x+dx,y+dy) for dx in (-1,0,1) for dy in (-1,0,1) if dx or dy)<3]
+        for x,y in drop: m[x,y]=0
     out=layer.copy(); o=out.load()
     for y in range(H):
         for x in range(W):
             if m[x,y]:
-                if y>0 and not m[x,y-1] or y>1 and not m[x,y-2]:
-                    r,g,b,_=p[x,y]; o[x,y]=(int(r*0.2+rim[0]*0.8),int(g*0.2+rim[1]*0.8),int(b*0.2+rim[2]*0.8),255)
+                if not solid(x,y-1) and solid(x-1,y) and solid(x+1,y):
+                    r,g,b,_=p[x,y]; o[x,y]=(int(r*0.55+rim[0]*0.45),int(g*0.55+rim[1]*0.45),int(b*0.55+rim[2]*0.45),255)
+                else: o[x,y]=p[x,y][:3]+(255,)
             else:
+                o[x,y]=(0,0,0,0)
                 for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)):
-                    X,Y=x+dx,y+dy
-                    if 0<=X<W and 0<=Y<H and m[X,Y]: o[x,y]=(8,22,8,255); break
+                    if solid(x+dx,y+dy): o[x,y]=(8,22,8,255); break
     return out
