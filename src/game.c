@@ -52,6 +52,7 @@ static floor_t *blur;
 static chip_t chips[CHIPS];
 static int chip_base_z;
 static int banner;          /* frames left of LEVEL UP */
+static int best_t, best_done; /* frames left of the mid-run NEW BEST!, and whether this run had it */
 static int sel; /* the title screen's hero */
 static int hero;             /* the hero playing */
 static int quit_asked;
@@ -410,13 +411,14 @@ static void move_player(void) {
 static void start_run(void) {
     hero = sel;
     if ((int)sv.seen < unlocked_for((int)sv.best)) sv.seen = (unsigned)unlocked_for((int)sv.best), save_dirty = 1;
-    if ((sv.sel & SEL_HERO) != (unsigned)sel) sv.sel = (sv.sel & SEL_MUTED) | (unsigned)sel, save_dirty = 1;
+    if ((sv.sel & SEL_HERO) != (unsigned)sel) sv.sel = (sv.sel & ~SEL_HERO) | (unsigned)sel, save_dirty = 1;
     player_x = player_y = 0;
     player_jump = 0;
     blur = 0;
     touch_acc_x = touch_acc_y = vel_x = vel_y = 0;
     init_level(1);
     init_chips();
+    best_t = best_done = 0;
     ignore_cnt = 20;
 }
 
@@ -479,7 +481,10 @@ static void key(int down, int code) {
     case S_TITLE:
         if (code == KEY_CENTRE) {
             if (sel < un) start_run();
-        } else if (code == KEY_PLAY) sv.sel ^= SEL_MUTED, save_dirty = 1; /* the speaker button */
+        } else if (code == KEY_PLAY) { /* the speaker button: all sound, effects only, muted */
+            int m = game_sound_mode();
+            sv.sel = (sv.sel & SEL_HERO) | (m == 0 ? SEL_NOMUSIC : m == 1 ? SEL_MUTED : 0u), save_dirty = 1;
+        }
         else if (code == KEY_RETURN) quit_asked = 1;
         else if (code == KEY_PREV) sel = (sel + HEROES - 1) % HEROES, title_slide = -52;
         else if (code == KEY_NEXT) sel = (sel + 1) % HEROES, title_slide = 52;
@@ -491,8 +496,9 @@ static void key(int down, int code) {
         if (code == KEY_CENTRE) state = paused_from, ignore_cnt = 10;
         else if (code == KEY_RETURN) game_over(), counter = 999, sound_ev &= ~SND_OHNO; /* give up: straight to the results */
         break;
-    case S_OVER:
-        if (code == KEY_CENTRE) to_title();
+    case S_OVER: /* Centre: again with the same hero (a new hero first shows on the title); Return: the title */
+        if (code == KEY_CENTRE) { if (new_hero) to_title(); else start_run(); }
+        else if (code == KEY_RETURN) to_title();
         break;
     }
 }
@@ -541,6 +547,9 @@ int game_step(void) {
     if (land_t > 0) --land_t;
     if (lick_t > 0) --lick_t;
     if (pop_t > 0) --pop_t;
+    if (best_t > 0) --best_t;
+    if (!best_done && sv.best > 0 && score > (int)sv.best && (state == S_GAME || state == S_CLEAR || state == S_START))
+        best_t = 100, best_done = 1; /* past the record: say so now, not only at the end */
     if (score != shown_score) pop_t = 12, pop_big = score % 10 == 0 && score > 0, shown_score = score;
     for (int i = 0; i < DUST; ++i) {
         dust[i].y -= dust[i].v;
@@ -849,6 +858,15 @@ static void draw_play(void) {
         text(b, CX, 50, 3, 0xffe650, 0x784600, 1);
     }
     if (state == S_CLEAR) text("LEVEL UP!", CX, 50, 3, 0xffe650, 0x784600, 1);
+    if (best_t > 0 && (best_t > 30 || best_t / 4 % 2 == 0)) { /* NEW BEST! with gold sparkles going round */
+        int w = text_w("NEW BEST!", 2), cy = 76, r = 8 + (100 - best_t) / 8;
+        text("NEW BEST!", CX, cy - 6, 2, 0xffe650, 0x784600, 1);
+        for (int i = 0; i < 8; ++i) {
+            int ang = (i * 32 + (100 - best_t) * 3) & 255;
+            int sx = CX + COS256(ang) * (w / 2 + r) / 1024, sy = cy + sin256[ang] * (r + 2) / 1024;
+            px_set(sx, sy, 0xffffff), px_set(sx - 1, sy, 0xffe650), px_set(sx + 1, sy, 0xffe650), px_set(sx, sy - 1, 0xffe650), px_set(sx, sy + 1, 0xffe650);
+        }
+    }
 }
 
 static void panel(int x0, int y0, int x1, int y1) {
@@ -880,12 +898,17 @@ static void draw_over(void) {
         num(cat(b, "NEXT HERO AT FLOOR "), UNLOCK_EVERY * unlocked_for((int)sv.best));
         text(b, CX, 114, 1, 0x96c8ff, 0, 1);
     }
-    if (counter > 40 && counter / 30 % 2 == 0) text("PRESS CENTRE", CX, CH - 22, 1, 0xffffff, 0x500000, 1);
+    if (counter > 40) {
+        const char *m = new_hero ? "CENTRE: MEET YOUR NEW HERO" : "CENTRE: PLAY AGAIN";
+        if (counter / 30 % 2 == 0) text(m, CX, CH - 24, 1, 0xffffff, 0x500000, 1);
+        if (!new_hero) text("RETURN: TITLE", CX, CH - 13, 1, 0x96c8ff, 0, 1);
+    }
 }
 
-/* the speaker button by the title: green with waves, or red with an X when muted */
+/* the speaker button by the title: green with waves, amber with one wave (effects only), red with an X (muted) */
 static void draw_speaker(void) {
-    const unsigned *img = sv.sel & SEL_MUTED ? spk_off_px : spk_on_px;
+    int m = game_sound_mode();
+    const unsigned *img = m == 2 ? spk_off_px : m == 1 ? spk_fx_px : spk_on_px;
     blit_a(img, SPK_D, SPK_D, 2 * 172 - SPK_D / 2, 2 * 37 - SPK_D / 2, 255);
 }
 
@@ -979,7 +1002,7 @@ void game_set_rate(int fps, int work_us) { rate_fps = fps, rate_work = work_us; 
 /* ---- for the PC preview and tests ---- */
 unsigned game_sounds(void) { unsigned e = sound_ev; sound_ev = 0; return e; }
 int game_music(void) { return state == S_START || state == S_GAME || state == S_CLEAR ? 1 : state == S_PAUSE ? 2 : 0; }
-int game_muted(void) { return (sv.sel & SEL_MUTED) != 0; }
+int game_sound_mode(void) { return sv.sel & SEL_MUTED ? 2 : sv.sel & SEL_NOMUSIC ? 1 : 0; }
 int game_state_id(void) { return state; }
 int mock_fx(int what) { if (what == 1) lick_t = 40; return what == 0 ? land_t : what == 2 ? pop_t : lick_t; }
 int game_hazard_z(void) { return hazard.type ? hazard.z : -1; }

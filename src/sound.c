@@ -20,12 +20,12 @@
 #define DAC_MUTE 0xc0044d1f
 #define DAC_PCM 0xc0044d1b
 
-enum { NSND = 5, SRC_RATE = 22050 };
+enum { NSND = 7, SRC_RATE = 22050 };
 static const unsigned char *snd_data;
 static unsigned snd_off[NSND], snd_len[NSND];
 
-typedef struct { int on, pos, pred, idx, prev, cur; unsigned phase; } voice_t;
-static voice_t voices[NSND]; /* one per sound: music, bounce, oh no, crunch, chime */
+typedef struct { int on, pos, pred, idx, prev, cur, pitch, vol; unsigned phase; } voice_t; /* pitch, vol: /256 */
+static voice_t voices[NSND]; /* one per sound: music, bounce, oh no, crunch, chime, bounce 2, bounce 3 */
 static int pcm = -1, dac = -1, pcm_bits = 16, pcm_rate = 44100, soft_gain = 256;
 static int pcm_wanted, pcm_card = -1;
 static long long pcm_retry_until;
@@ -36,10 +36,17 @@ static const short ima_step[89] = { 7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31
     10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767 };
 static const signed char ima_idx[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
 
+static unsigned seed = 0x9e3779b9u;
 static void voice_start(int i) {
     if (!snd_data || !snd_len[i]) return;
     voice_t *v = &voices[i];
     v->on = 1, v->pos = 0, v->pred = 0, v->idx = 0, v->prev = v->cur = 0, v->phase = 0;
+    v->pitch = v->vol = 256;
+    if (i == 1 || i >= 5) { /* each bounce a little different: pitch within about 8%, loudness within 20% */
+        seed = seed * 1664525u + 1013904223u;
+        v->pitch = 236 + (int)(seed >> 24) % 41;
+        v->vol = 205 + (int)(seed >> 16 & 255) % 52;
+    }
 }
 /* the next source sample; 0 and the voice off at its end (the music starts over instead) */
 static int voice_next(voice_t *v, int i) {
@@ -151,16 +158,18 @@ static void sound_close(void) {
 }
 
 /* each pass of the loop: start what the game asked for, then top the PCM up to about 70 ms ahead */
-static void sound_pump(unsigned events, int music, int muted) {
-    static int last_music;
+static void sound_pump(unsigned events, int music, int mode) { /* mode: 0 all, 1 effects only, 2 muted */
     if (!pcm_wanted) return;
     if (pcm < 0) {
         if (now_us() > pcm_retry_until || !pcm_open()) return;
     }
-    if (music == 1 && last_music == 0) voice_start(0); /* a new run: the track from the top */
-    if (music == 0) voices[0].on = 0;
-    last_music = music;
-    for (int i = 1; i < NSND; ++i)
+    if (music == 1 && !voices[0].on) voice_start(0); /* the track starts once, then each run picks it up where it stopped */
+    if (events & 1u) { /* a bounce: one of the three, at random */
+        static const int pick[3] = { 1, 5, 6 };
+        seed = seed * 1664525u + 1013904223u;
+        voice_start(pick[(seed >> 24) % 3]);
+    }
+    for (int i = 2; i < 5; ++i)
         if (events & 1u << (i - 1)) voice_start(i);
     long delay = 0;
     if (sc(SYS_ioctl, pcm, PCM_DELAY, (long)&delay, 0, 0, 0) < 0) delay = 0;
@@ -169,18 +178,18 @@ static void sound_pump(unsigned events, int music, int muted) {
     static int buf[2 * 4096];
     if (want > 4096) want = 4096;
     unsigned inc = (unsigned)(((long long)SRC_RATE << 16) / pcm_rate);
-    static const int gain[NSND] = { 110, 256, 256, 256, 230 }; /* the music under the effects */
+    static const int gain[NSND] = { 110, 112, 256, 256, 230, 112, 112 }; /* the bounces kept soft */ /* the music under the effects */
     for (int s = 0; s < want; ++s) {
         int mix = 0;
         for (int i = 0; i < NSND; ++i) {
             voice_t *v = &voices[i];
-            if (!v->on || (i == 0 && music != 1)) continue;
-            v->phase += inc;
+            if (!v->on || (i == 0 && (music != 1 || mode == 1))) continue;
+            v->phase += inc * (unsigned)v->pitch >> 8;
             while (v->phase >= 65536) v->phase -= 65536, v->prev = v->cur, v->cur = voice_next(v, i);
             int x = v->prev + (int)(((long long)(v->cur - v->prev) * (int)v->phase) >> 16);
-            mix += x * gain[i] >> 8;
+            mix += (x * gain[i] >> 8) * v->vol >> 8;
         }
-        mix = muted ? 0 : mix * soft_gain >> 8;
+        mix = mode == 2 ? 0 : mix * soft_gain >> 8;
         mix = mix > 32767 ? 32767 : mix < -32768 ? -32768 : mix;
         if (pcm_bits == 16) ((short *)buf)[2 * s] = ((short *)buf)[2 * s + 1] = (short)mix;
         else buf[2 * s] = buf[2 * s + 1] = mix * 65536;

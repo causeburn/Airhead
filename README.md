@@ -18,13 +18,14 @@ Bounce up an endless shaft from platform to platform. But beware! Miss one platf
 | Control | Title screen | In the game |
 | --- | --- | --- |
 | Return (top) | Quit to the Q2 | Move up (hold) |
-| Play/Pause | Mute / unmute the sound (the speaker button) | Move down (hold) |
+| Play/Pause | Sound: all, effects only (no music), muted (the speaker button: green, amber, red) | Move down (hold) |
 | Previous / Next | Pick a hero | Move left / right (hold) |
 | Drag a finger | | Steer any way |
 | Centre (or tap) | Play | Pause (then Return to give up) |
+| Centre / Return on Game Over | Play again with the same hero / back to the title | |
 | Hold Return + Centre | Quit (Q2 Pod's own game exit) | Quit |
 
-Sound plays through the headphone jack or a USB DAC (not Bluetooth yet): music during a run, a bounce on every landing, a chime on level-up, and an "oh no!" and a crunch when the monster gets you.
+Sound plays through the headphone jack or a USB DAC (not Bluetooth yet): music during a run (it picks up where it left off), a bounce on every landing, a chime on level-up, and an "oh no!" and a crunch when the monster gets you.
 
 ## How it plays
 

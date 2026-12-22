@@ -15,7 +15,8 @@
 typedef struct { unsigned magic, best, seen, sel, check; } game_save_t;
 #define SEL_HERO 0xffu    /* sel: the picked hero in the low byte */
 #define SEL_MUTED 0x100u  /* and this bit: sound muted (the title's speaker button) */
-int game_muted(void);
+#define SEL_NOMUSIC 0x200u /* or this one: effects only, no music */
+int game_sound_mode(void);                   /* 0: all sound, 1: effects only, 2: muted */
 enum { SND_BOUNCE = 1, SND_OHNO = 2, SND_CRUNCH = 4, SND_CHIME = 8 };
 unsigned game_sounds(void);                  /* the sounds asked for since the last call (SND_*) */
 int game_music(void);                        /* 1: the run's music plays, 2: held (paused), 0: off */

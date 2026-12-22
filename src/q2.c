@@ -187,7 +187,7 @@ int main(int argc, char **argv) {
             if (t >= next) next = t + period;
         }
         while (steps--) leave |= game_step();
-        sound_pump(game_sounds(), game_music(), game_muted());
+        sound_pump(game_sounds(), game_music(), game_sound_mode());
         /* with the sound the firmware's idle close is ours: 5 minutes untouched ends the game */
         if (pcm_wanted && t - last_input > 300000000LL) leave = 1;
         const unsigned *c = game_render();
