@@ -178,7 +178,8 @@ static void sound_pump(unsigned events, int music, int mode) { /* mode: 0 all, 1
     static int buf[2 * 4096];
     if (want > 4096) want = 4096;
     unsigned inc = (unsigned)(((long long)SRC_RATE << 16) / pcm_rate);
-    static const int gain[NSND] = { 110, 112, 256, 256, 230, 112, 112 }; /* the bounces kept soft */ /* the music under the effects */
+    /* the music under the effects; the bounces evened out and set about 10 dB under the music's usual level */
+    static const int gain[NSND] = { 110, 8, 50, 71, 230, 16, 8 }; /* oh no and the crunch at about the music's loud moments */
     for (int s = 0; s < want; ++s) {
         int mix = 0;
         for (int i = 0; i < NSND; ++i) {

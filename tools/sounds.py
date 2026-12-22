@@ -36,6 +36,18 @@ for path in srcs:
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-ac", "1", "-ar", "22050", "-f", "s16le", "-"],
                          check=True, capture_output=True).stdout
     pcm = struct.unpack("<%dh" % (len(raw) // 2), raw[:len(raw) // 2 * 2])
+    if os.path.basename(path).startswith("crunch"):  # take the hiss off the crunch's top end
+        sm, y = [], 0.0
+        for v in pcm:
+            y += 0.7 * (v - y)
+            sm.append(y)
+        pcm = sm
+    if os.path.basename(path).startswith("bounce"):  # soften the bounces: no click at the start, fewer harsh highs
+        sm, y, fade = [], 0.0, 88  # 4 ms fade-in; one-pole low-pass near 3 kHz
+        for k, v in enumerate(pcm):
+            y += 0.58 * (v - y)
+            sm.append(y * min(1.0, k / fade))
+        pcm = sm
     peak = max(1, max(abs(v) for v in pcm))
     g = 30000 / peak
     blobs.append((len(pcm), encode([int(v * g) for v in pcm])))
